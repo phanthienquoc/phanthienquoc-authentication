@@ -3,13 +3,14 @@ import {
   Res, UnauthorizedException,
 } from '@nestjs/common';
 import { isIP } from 'node:net';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Response } from 'express';
 import { SignupDto } from './dto/signup.dto';
 import { LoginDto } from './dto/login.dto';
 import { MfaLoginDto, RecoveryLoginDto } from './dto/mfa-login.dto';
 import { EnableMfaDto, DisableMfaDto } from './dto/mfa.dto';
 import { PasskeyPayloadDto, RenamePasskeyDto } from './dto/passkey.dto';
+import { OAuthAuthorizeDto, OAuthAuthorizeCompleteDto, OAuthTokenDto } from './dto/oauth.dto';
 import { AuthService } from './auth.service';
 import { AuthRepository } from './auth.repository';
 import { JwtService } from './jwt.service';
@@ -62,6 +63,72 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ) {
     return this.auth.login(input, { userAgent, ip: this.clientIp(forwardedFor), response });
+  }
+
+  @Post('oauth/authorize')
+  @HttpCode(HttpStatus.CREATED)
+  async oauthAuthorize(@Body() body: OAuthAuthorizeDto) {
+    const client = this.oauthClient();
+    if (body.clientId !== client.clientId || body.redirectUri !== client.redirectUri ||
+        body.codeChallengeMethod !== 'S256') {
+      throw new UnauthorizedException('OAuth client or redirect URI is not registered');
+    }
+    const transactionId = randomUUID();
+    const created = await this.repository.createOAuthTransaction({
+      id: transactionId,
+      clientId: client.clientId,
+      redirectUri: client.redirectUri,
+      state: body.state,
+      codeChallenge: body.codeChallenge,
+      expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+    });
+    if (!created) throw new UnauthorizedException('Unable to create authorization request');
+    return { transactionId, expiresInSeconds: 300 };
+  }
+
+  @Post('oauth/authorize/complete')
+  @HttpCode(HttpStatus.OK)
+  async oauthAuthorizeComplete(
+    @Body() body: OAuthAuthorizeCompleteDto,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const userId = this.authenticatedUserId(authorization);
+    const user = await this.repository.findById(userId);
+    if (!user || user.status !== 'ACTIVE') throw new UnauthorizedException('Invalid credentials');
+    const code = randomBytes(32).toString('base64url');
+    const grant = await this.repository.issueOAuthCode({
+      transactionId: body.transactionId,
+      userId: user.id,
+      codeHash: this.hash(code),
+      expiresAt: new Date(Date.now() + 60 * 1000),
+    });
+    if (!grant) throw new UnauthorizedException('Authorization request expired or already completed');
+    const client = this.oauthClient();
+    if (grant.clientId !== client.clientId || grant.redirectUri !== client.redirectUri) {
+      throw new UnauthorizedException('OAuth client configuration changed');
+    }
+    return { code, state: grant.state, redirectUri: grant.redirectUri };
+  }
+
+  @Post('oauth/token')
+  @HttpCode(HttpStatus.OK)
+  async oauthToken(@Body() body: OAuthTokenDto) {
+    const client = this.oauthClient();
+    if (body.clientId !== client.clientId || body.redirectUri !== client.redirectUri) {
+      throw new UnauthorizedException('OAuth client or redirect URI is not registered');
+    }
+    const codeChallenge = createHash('sha256').update(body.codeVerifier).digest('base64url');
+    const userId = await this.repository.consumeOAuthCode({
+      codeHash: this.hash(body.code),
+      clientId: client.clientId,
+      redirectUri: client.redirectUri,
+      codeChallenge,
+    });
+    if (!userId) throw new UnauthorizedException('Invalid, expired, or already used authorization code');
+    const user = await this.repository.findById(userId);
+    if (!user || user.status !== 'ACTIVE') throw new UnauthorizedException('Invalid credentials');
+    const mfaVerifiedAt = user.mfaEnabled ? Math.floor(Date.now() / 1000) : undefined;
+    return { accessToken: this.jwt.issue(user.id, user.role, mfaVerifiedAt), tokenType: 'Bearer', expiresIn: Number(process.env.JWT_ACCESS_TTL_SECONDS ?? 900) };
   }
 
   @Get('me')
@@ -254,6 +321,13 @@ export class AuthController {
     @Param('id') id: string,
   ) {
     return this.passkey.remove(this.authenticatedUserId(authorization), id);
+  }
+
+  private oauthClient() {
+    return {
+      clientId: process.env.AUTH_OAUTH_CLIENT_ID ?? 'tce-dashboard',
+      redirectUri: process.env.AUTH_OAUTH_TCE_REDIRECT_URI ?? 'https://tce.mrcute.space/auth/callback',
+    };
   }
 
   private authenticatedUserId(authorization?: string) {
