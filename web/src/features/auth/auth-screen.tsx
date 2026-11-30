@@ -16,6 +16,7 @@ export function AuthScreen() {
   const [useRecovery, setUseRecovery] = useState(false);
   const [oauthTransactionId, setOauthTransactionId] = useState<string | null>(null);
   const [oauthStarting, setOauthStarting] = useState(false);
+  const [isOAuthFlow, setIsOAuthFlow] = useState(false);
   const oauthHandled = useRef(false);
   const { accessToken, user, loading, error, signIn, signUp, completeMfa, pendingMfaChallengeToken, cancelMfa, restoreSession, signOut, setError } = useAuthStore();
 
@@ -23,6 +24,7 @@ export function AuthScreen() {
 
   useEffect(() => {
     if (window.location.pathname !== "/authorize") return;
+    setIsOAuthFlow(true);
     const params = new URLSearchParams(window.location.search);
     const clientId = params.get("client_id") ?? "";
     const redirectUri = params.get("redirect_uri") ?? "";
@@ -147,7 +149,7 @@ export function AuthScreen() {
 
           {!pendingMfa ? (
             <>
-              <h2 className="mt-9 text-2xl font-semibold tracking-tight">{oauthTransactionId || window.location.pathname === "/authorize" ? "Sign in to TCE Dashboard" : mode === "login" ? "Welcome back" : "Create your account"}</h2>
+              <h2 className="mt-9 text-2xl font-semibold tracking-tight">{isOAuthFlow ? "Sign in to TCE Dashboard" : mode === "login" ? "Welcome back" : "Create your account"}</h2>
               <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{mode === "login" ? "Enter your details to access your workspace." : "Use a valid email and a password of at least 12 characters."}</p>
               <div className="mt-7 grid grid-cols-2 rounded-xl border border-[var(--line)] p-1">
                 <button type="button" onClick={() => { setMode("login"); setError(null); }} className={`rounded-lg px-3 py-2.5 text-sm font-medium transition ${mode === "login" ? "bg-white/10 text-white" : "text-[var(--muted)]"}`}>Sign in</button>
