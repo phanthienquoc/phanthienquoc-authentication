@@ -26,12 +26,13 @@ export function AuthScreen() {
     if (window.location.pathname !== "/authorize") return;
     setIsOAuthFlow(true);
     const params = new URLSearchParams(window.location.search);
+    const responseType = params.get("response_type");
     const clientId = params.get("client_id") ?? "";
     const redirectUri = params.get("redirect_uri") ?? "";
     const state = params.get("state") ?? "";
     const codeChallenge = params.get("code_challenge") ?? "";
     const codeChallengeMethod = params.get("code_challenge_method");
-    if (!clientId || !redirectUri || !state || !codeChallenge || codeChallengeMethod !== "S256") {
+    if (responseType !== "code" || !clientId || !redirectUri || !state || !codeChallenge || codeChallengeMethod !== "S256") {
       setError("The sign-in request is incomplete or invalid. Return to TCE and try again.");
       return;
     }
@@ -106,6 +107,12 @@ export function AuthScreen() {
             <p className="text-sm text-[var(--muted)]">Signed in as</p>
             <p className="mt-1 break-all text-lg">{user.email}</p>
             <p className="mt-2 text-sm text-[var(--muted)]">Role: {user.role} · MFA {user.mfaEnabled ? "enabled" : "not enabled"}</p>
+          {error && <p role="alert" className="mt-4 rounded-xl border border-red-900/60 bg-red-950/30 px-4 py-3 text-sm text-red-300">{error}</p>}
+          {oauthTransactionId && error && (
+            <button onClick={() => window.location.reload()} className="mt-4 text-sm underline">
+              Restart secure sign-in
+            </button>
+          )}
           </div>
           <button onClick={() => void signOut()} className="mt-7 rounded-xl bg-[var(--brand)] px-5 py-3 font-semibold text-black disabled:opacity-60" disabled={loading}>Sign out</button>
         </section>
