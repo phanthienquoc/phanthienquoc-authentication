@@ -1,0 +1,107 @@
+name: auth-web-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auth-web-release
+  cancel-in-progress: false
+
+jobs:
+  validate-release-ref:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require master for production release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/master" ]]; then
+            echo "::error::Auth Web production release must be dispatched from master."
+            exit 1
+          fi
+
+  verify:
+    needs: validate-release-ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package.json
+      - run: npm install --package-lock-only --include=optional --ignore-scripts --no-audit --no-fund
+      - run: npm ci --include=optional --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+      - run: docker build --tag auth-web:ci -f Dockerfile .
+
+  publish:
+    needs: [validate-release-ref, verify]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build and publish immutable Auth Web image
+        id: image
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/auth-service/web
+          TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          docker buildx build \
+            --platform linux/arm64 \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${TAG}" \
+            --provenance=true \
+            --sbom=true \
+            --metadata-file /tmp/auth-web-image.json \
+            --push \
+            --tag "$IMAGE:$TAG" \
+            --file web/Dockerfile web
+          DIGEST="$(node -e "const d=require('/tmp/auth-web-image.json')['containerimage.digest']; if(typeof d!=='string'||!/^sha256:[0-9a-f]{64}$/.test(d))process.exit(1); process.stdout.write(d)")"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Published $IMAGE:$TAG ($DIGEST)"
+      - name: Verify ARM64 image digest
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          TAG: ${{ steps.image.outputs.tag }}
+          EXPECTED_DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          inspect="$(docker buildx imagetools inspect "$IMAGE:$TAG")"
+          actual="$(awk '/^Digest:/ {print $2; exit}' <<< "$inspect")"
+          [[ "$actual" == "$EXPECTED_DIGEST" ]]
+          grep -Eq 'Platform: linux/arm64|linux/arm64' <<< "$inspect"
+          {
+            echo "### Auth Web image published"
+            echo "- Image: $IMAGE"
+            echo "- Immutable source tag: $TAG"
+            echo "- Digest: $EXPECTED_DIGEST"
+            echo "- Platform: linux/arm64"
+          } >> "$GITHUB_STEP_SUMMARY"
