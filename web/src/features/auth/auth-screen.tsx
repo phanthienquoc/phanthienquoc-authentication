@@ -39,7 +39,7 @@ export function AuthScreen() {
     }
     setOauthStarting(true);
     void authApi.oauthAuthorize({
-      clientId, redirectUri, state, codeChallenge, codeChallengeMethod: "S256",
+      clientId, redirectUri, responseType: "code", state, codeChallenge, codeChallengeMethod: "S256",
     }).then(({ transactionId }) => {
       setOauthTransactionId(transactionId);
       oauthHandled.current = false;
