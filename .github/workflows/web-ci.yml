@@ -6,6 +6,7 @@ on:
     paths:
       - "web/**"
       - ".github/workflows/web-ci.yml"
+      - ".github/workflows/web-release.yml"
   pull_request:
     branches: [master]
     paths:
