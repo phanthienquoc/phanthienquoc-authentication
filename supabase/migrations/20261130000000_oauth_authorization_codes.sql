@@ -9,6 +9,7 @@ create table if not exists public.auth_oauth_transactions (
   created_at timestamptz not null default now(),
   expires_at timestamptz not null,
   user_id uuid references public.users(id) on delete cascade,
+  mfa_verified_at bigint,
   code_hash text unique,
   code_expires_at timestamptz,
   consumed_at timestamptz,
@@ -48,6 +49,7 @@ $$;
 create or replace function public.auth_issue_oauth_code(
   p_transaction_id uuid,
   p_user_id uuid,
+  p_mfa_verified_at bigint,
   p_code_hash text,
   p_code_expires_at timestamptz
 ) returns jsonb
@@ -58,7 +60,7 @@ declare
   v_row public.auth_oauth_transactions%rowtype;
 begin
   update public.auth_oauth_transactions
-  set user_id = p_user_id, code_hash = p_code_hash, code_expires_at = p_code_expires_at
+  set user_id = p_user_id, mfa_verified_at = p_mfa_verified_at, code_hash = p_code_hash, code_expires_at = p_code_expires_at
   where id = p_transaction_id
     and user_id is null
     and code_hash is null
@@ -76,12 +78,12 @@ create or replace function public.auth_consume_oauth_code(
   p_client_id text,
   p_redirect_uri text,
   p_code_challenge text
-) returns uuid
+) returns jsonb
 language plpgsql security definer
 set search_path = pg_catalog, public, pg_temp
 as $$
 declare
-  v_user_id uuid;
+  v_result jsonb;
 begin
   update public.auth_oauth_transactions
   set consumed_at = now()
@@ -93,15 +95,15 @@ begin
     and consumed_at is null
     and code_expires_at > now()
     and expires_at > now()
-  returning user_id into v_user_id;
+  returning jsonb_build_object('user_id', user_id, 'mfa_verified_at', mfa_verified_at) into v_result;
 
-  return v_user_id;
+  return v_result;
 end;
 $$;
 
 revoke all on public.auth_oauth_transactions from public, anon, authenticated;
 revoke all on function public.auth_create_oauth_transaction(uuid, text, text, text, text, timestamptz) from public, anon, authenticated;
-revoke all on function public.auth_issue_oauth_code(uuid, uuid, text, timestamptz) from public, anon, authenticated;
+revoke all on function public.auth_issue_oauth_code(uuid, uuid, bigint, text, timestamptz) from public, anon, authenticated;
 revoke all on function public.auth_consume_oauth_code(text, text, text, text) from public, anon, authenticated;
 grant execute on function public.auth_create_oauth_transaction(uuid, text, text, text, text, timestamptz) to service_role;
 grant execute on function public.auth_issue_oauth_code(uuid, uuid, text, timestamptz) to service_role;
