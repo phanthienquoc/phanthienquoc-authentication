@@ -36,6 +36,8 @@ language plpgsql security definer
 set search_path = pg_catalog, public, pg_temp
 as $$
 begin
+  delete from public.auth_oauth_transactions where expires_at < now() - interval '1 day';
+
   insert into public.auth_oauth_transactions
     (id, client_id, redirect_uri, state, code_challenge, expires_at)
   values
@@ -102,6 +104,7 @@ end;
 $$;
 
 revoke all on public.auth_oauth_transactions from public, anon, authenticated;
+grant select on public.auth_oauth_transactions to service_role;
 revoke all on function public.auth_create_oauth_transaction(uuid, text, text, text, text, timestamptz) from public, anon, authenticated;
 revoke all on function public.auth_issue_oauth_code(uuid, uuid, bigint, text, timestamptz) from public, anon, authenticated;
 revoke all on function public.auth_consume_oauth_code(text, text, text, text) from public, anon, authenticated;
