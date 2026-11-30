@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { usePathname } from "next/navigation";
 import { useAuthStore } from "@features/auth/auth-store";
+import { authApi } from "@services/auth-api";
 
 type Mode = "login" | "signup";
 
@@ -13,9 +15,59 @@ export function AuthScreen() {
   const [mfaCode, setMfaCode] = useState("");
   const [pendingMfa, setPendingMfa] = useState(false);
   const [useRecovery, setUseRecovery] = useState(false);
+  const [oauthTransactionId, setOauthTransactionId] = useState<string | null>(null);
+  const [oauthStarting, setOauthStarting] = useState(false);
+  const oauthHandled = useRef(false);
+  const pathname = usePathname();
+  const isOAuthFlow = pathname === "/authorize";
   const { accessToken, user, loading, error, signIn, signUp, completeMfa, pendingMfaChallengeToken, cancelMfa, restoreSession, signOut, setError } = useAuthStore();
 
   useEffect(() => { void restoreSession(); }, [restoreSession]);
+
+  useEffect(() => {
+    if (pathname !== "/authorize") return;
+    const params = new URLSearchParams(window.location.search);
+    const responseType = params.get("response_type");
+    const clientId = params.get("client_id") ?? "";
+    const redirectUri = params.get("redirect_uri") ?? "";
+    const state = params.get("state") ?? "";
+    const codeChallenge = params.get("code_challenge") ?? "";
+    const codeChallengeMethod = params.get("code_challenge_method");
+    if (responseType !== "code" || !clientId || !redirectUri || !state || !codeChallenge || codeChallengeMethod !== "S256") {
+      setError("The sign-in request is incomplete or invalid. Return to TCE and try again.");
+      return;
+    }
+    void authApi.oauthAuthorize({
+      clientId, redirectUri, responseType: "code", state, codeChallenge, codeChallengeMethod: "S256",
+    }).then(({ transactionId }) => {
+      setOauthTransactionId(transactionId);
+      oauthHandled.current = false;
+    }).catch((cause) => {
+      setError(cause instanceof Error ? cause.message : "Unable to start secure sign-in.");
+    });
+  }, [pathname, setError]);
+
+  useEffect(() => {
+    if (!oauthTransactionId || !accessToken || !user || oauthHandled.current) return;
+    oauthHandled.current = true;
+    setOauthStarting(true);
+    void authApi.oauthAuthorizeComplete(oauthTransactionId, accessToken).then((grant) => {
+      const callback = new URL(grant.redirectUri);
+      callback.searchParams.set("code", grant.code);
+      callback.searchParams.set("state", grant.state);
+      window.location.replace(callback.toString());
+    }).catch(async (cause) => {
+      oauthHandled.current = false;
+      const message = cause instanceof Error ? cause.message : "Unable to complete secure sign-in.";
+      if (message.includes("MFA verification is required")) {
+        await signOut().catch(() => undefined);
+        setError("Please sign in again and complete MFA to continue to TCE Dashboard.");
+        return;
+      }
+      setError(message);
+    }).finally(() => setOauthStarting(false));
+  }, [oauthTransactionId, accessToken, user, setError, signOut]);
+
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,12 +107,18 @@ export function AuthScreen() {
       <main className="mx-auto flex min-h-screen w-full max-w-6xl items-center px-5 py-10">
         <section className="w-full rounded-3xl border border-[var(--line)] bg-[var(--panel)] p-8 md:p-12">
           <p className="text-xs font-semibold uppercase tracking-[.24em] text-[var(--brand)]">MrCute ID</p>
-          <h1 className="mt-5 text-3xl font-semibold">You’re signed in.</h1>
-          <p className="mt-3 text-[var(--muted)]">One identity, ready to connect across your apps.</p>
+          <h1 className="mt-5 text-3xl font-semibold">{oauthTransactionId ? "Completing secure sign-in…" : "You’re signed in."}</h1>
+          <p className="mt-3 text-[var(--muted)]">{oauthTransactionId ? "Returning you to TCE Dashboard." : "One identity, ready to connect across your apps."}</p>
           <div className="mt-8 rounded-2xl border border-[var(--line)] bg-black/20 p-5">
             <p className="text-sm text-[var(--muted)]">Signed in as</p>
             <p className="mt-1 break-all text-lg">{user.email}</p>
             <p className="mt-2 text-sm text-[var(--muted)]">Role: {user.role} · MFA {user.mfaEnabled ? "enabled" : "not enabled"}</p>
+          {error && <p role="alert" className="mt-4 rounded-xl border border-red-900/60 bg-red-950/30 px-4 py-3 text-sm text-red-300">{error}</p>}
+          {oauthTransactionId && error && (
+            <button onClick={() => window.location.reload()} className="mt-4 text-sm underline">
+              Restart secure sign-in
+            </button>
+          )}
           </div>
           <button onClick={() => void signOut()} className="mt-7 rounded-xl bg-[var(--brand)] px-5 py-3 font-semibold text-black disabled:opacity-60" disabled={loading}>Sign out</button>
         </section>
@@ -104,7 +162,7 @@ export function AuthScreen() {
 
           {!pendingMfa ? (
             <>
-              <h2 className="mt-9 text-2xl font-semibold tracking-tight">{mode === "login" ? "Welcome back" : "Create your account"}</h2>
+              <h2 className="mt-9 text-2xl font-semibold tracking-tight">{isOAuthFlow ? "Sign in to TCE Dashboard" : mode === "login" ? "Welcome back" : "Create your account"}</h2>
               <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{mode === "login" ? "Enter your details to access your workspace." : "Use a valid email and a password of at least 12 characters."}</p>
               <div className="mt-7 grid grid-cols-2 rounded-xl border border-[var(--line)] p-1">
                 <button type="button" onClick={() => { setMode("login"); setError(null); }} className={`rounded-lg px-3 py-2.5 text-sm font-medium transition ${mode === "login" ? "bg-white/10 text-white" : "text-[var(--muted)]"}`}>Sign in</button>
@@ -122,7 +180,7 @@ export function AuthScreen() {
                 </label>
                 {error && <p role="alert" className="rounded-xl border border-red-900/60 bg-red-950/30 px-4 py-3 text-sm text-red-300">{error}</p>}
                 <button type="submit" disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-4 py-3.5 text-sm font-bold text-black transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60">
-                  {loading ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"} <span aria-hidden="true">↗</span>
+                  {loading || oauthStarting ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"} <span aria-hidden="true">↗</span>
                 </button>
               </form>
             </>

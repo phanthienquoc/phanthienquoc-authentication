@@ -26,7 +26,7 @@ Production secret ownership and the Kubernetes runtime Secret contract are docum
 
 ## Supabase database setup
 
-Before deploying this version, apply the migration in `supabase/migrations/20261012000000_auth_persistence_rpcs.sql` to the existing Supabase project. It creates restricted, service-role-only RPCs for operations that must remain atomic. It does not create a new database or drop tables/constraints.
+Before deploying this version, apply both `supabase/migrations/20261012000000_auth_persistence_rpcs.sql` and `supabase/migrations/20261130000000_oauth_authorization_codes.sql` to the existing Supabase project. They create restricted, service-role-only RPCs for operations that must remain atomic and the one-time OAuth authorization-code table. They do not create a new database or drop existing auth tables/constraints.
 
 The target project must already contain the shared auth tables:
 - `users`
@@ -34,6 +34,7 @@ The target project must already contain the shared auth tables:
 - `mfa_recovery_codes`
 - `auth_passkey_challenges`
 - `auth_passkey_credentials`
+- `auth_oauth_transactions` (created by the OAuth migration)
 
 Check the actual table columns and service-role grants before rollout. The migration must be applied before the new image is deployed; readiness verifies access to these tables but does not apply migrations automatically.
 
@@ -80,3 +81,15 @@ Do not publish database credentials, perform destructive schema changes, or rout
 ## Supabase-backed password and passkey authentication
 
 The canonical identity store remains the existing `public.users`, refresh-session, MFA/recovery and passkey tables in the shared Supabase project. Password login uses the existing app-managed password hashes; passkey login uses WebAuthn challenge/credential records. Existing accounts and passkeys are preserved in place. The service exposes the existing `/auth/*` contract; Keycloak/OIDC routes, guards and identity-linking components are not part of the runtime.
+
+## Central TCE sign-in (OAuth 2.1 + PKCE)
+
+TCE `/login` now initiates Authorization Code flow with PKCE S256 and redirects to the separate Auth Web `/authorize` route. The Auth UI performs the existing password/MFA authentication, then requests a one-time authorization code. TCE verifies `state`, exchanges the code plus its session-held verifier at `/auth/oauth/token`, and stores the returned access token in memory through the existing auth store.
+
+Registered client configuration is exact-match only:
+- `AUTH_OAUTH_CLIENT_ID=tce-dashboard`
+- `AUTH_OAUTH_TCE_REDIRECT_URI=https://tce.mrcute.space/auth/callback`
+
+Authorization requests expire after five minutes; issued codes expire after one minute and are atomically consumed once. Codes are stored only as SHA-256 hashes. The raw code is returned only to the registered callback; access tokens and refresh tokens are never placed in URLs. The existing HttpOnly refresh cookie remains on the Auth origin.
+
+Production cutover also requires the Auth Web Next.js service to be deployed at `auth.mrcute.space/authorize`, while `/auth/*` and `/api/*` continue routing to the NestJS API. Apply the OAuth migration before deploying the API image. Do not switch the TCE login route until that ingress/service rollout is complete.

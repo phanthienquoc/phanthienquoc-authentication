@@ -37,6 +37,7 @@ export class AuthRepository {
       'mfa_recovery_codes',
       'auth_passkey_challenges',
       'auth_passkey_credentials',
+      'auth_oauth_transactions',
     ]) {
       const columns = table === 'users' ? 'id,status' : 'id';
       const { error } = await this.supabase.db.from(table).select(columns).limit(1);
@@ -65,6 +66,9 @@ export class AuthRepository {
       '/rpc/auth_admin_update_user_status',
       '/rpc/auth_admin_revoke_user_sessions',
       '/rpc/auth_record_admin_audit_event',
+      '/rpc/auth_create_oauth_transaction',
+      '/rpc/auth_issue_oauth_code',
+      '/rpc/auth_consume_oauth_code',
     ] as const;
     if (requiredRpcPaths.some((path) => !paths.has(path))) {
       this.persistenceError();
@@ -169,6 +173,56 @@ export class AuthRepository {
     });
     if (error) this.persistenceError();
     return typeof data === 'string' ? data : null;
+  }
+
+  async createOAuthTransaction(input: {
+    id: string; clientId: string; redirectUri: string; state: string;
+    codeChallenge: string; expiresAt: Date;
+  }): Promise<boolean> {
+    const { data, error } = await this.supabase.db.rpc('auth_create_oauth_transaction', {
+      p_id: input.id,
+      p_client_id: input.clientId,
+      p_redirect_uri: input.redirectUri,
+      p_state: input.state,
+      p_code_challenge: input.codeChallenge,
+      p_expires_at: input.expiresAt.toISOString(),
+    });
+    if (error) this.persistenceError();
+    return data === true;
+  }
+
+  async issueOAuthCode(input: {
+    transactionId: string; userId: string; mfaVerifiedAt: number | null; codeHash: string; expiresAt: Date;
+  }): Promise<{ state: string; redirectUri: string; clientId: string } | null> {
+    const { data, error } = await this.supabase.db.rpc('auth_issue_oauth_code', {
+      p_transaction_id: input.transactionId,
+      p_user_id: input.userId,
+      p_mfa_verified_at: input.mfaVerifiedAt,
+      p_code_hash: input.codeHash,
+      p_code_expires_at: input.expiresAt.toISOString(),
+    });
+    if (error) this.persistenceError();
+    const row = data as { state?: string; redirect_uri?: string; client_id?: string } | null;
+    if (!row?.state || !row.redirect_uri || !row.client_id) return null;
+    return { state: row.state, redirectUri: row.redirect_uri, clientId: row.client_id };
+  }
+
+  async consumeOAuthCode(input: {
+    codeHash: string; clientId: string; redirectUri: string; codeChallenge: string;
+  }): Promise<{ userId: string; mfaVerifiedAt: number | null } | null> {
+    const { data, error } = await this.supabase.db.rpc('auth_consume_oauth_code', {
+      p_code_hash: input.codeHash,
+      p_client_id: input.clientId,
+      p_redirect_uri: input.redirectUri,
+      p_code_challenge: input.codeChallenge,
+    });
+    if (error) this.persistenceError();
+    const result = data as { user_id?: string; mfa_verified_at?: number | null } | null;
+    if (!result?.user_id) return null;
+    return {
+      userId: result.user_id,
+      mfaVerifiedAt: typeof result.mfa_verified_at === 'number' ? result.mfa_verified_at : null,
+    };
   }
 
   async createRefreshSession(input: {

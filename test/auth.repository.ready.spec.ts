@@ -17,6 +17,9 @@ const requiredRpcPaths = [
   '/rpc/auth_admin_update_user_status',
   '/rpc/auth_admin_revoke_user_sessions',
   '/rpc/auth_record_admin_audit_event',
+  '/rpc/auth_create_oauth_transaction',
+  '/rpc/auth_issue_oauth_code',
+  '/rpc/auth_consume_oauth_code',
 ] as const;
 
 function createSupabase(paths: readonly string[]) {
@@ -37,7 +40,7 @@ describe('AuthRepository.ready RPC contract', () => {
     const repository = new AuthRepository(supabase as unknown as SupabaseClientService);
 
     await expect(repository.ready()).resolves.toBeUndefined();
-    expect(supabase.db.from).toHaveBeenCalledTimes(5);
+    expect(supabase.db.from).toHaveBeenCalledTimes(6);
     expect(query.select).toHaveBeenNthCalledWith(1, 'id,status');
     expect(query.select).toHaveBeenNthCalledWith(2, 'id');
     expect(supabase.getRestSchemaPaths).toHaveBeenCalledTimes(1);
