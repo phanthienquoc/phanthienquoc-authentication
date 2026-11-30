@@ -2,6 +2,10 @@ import { IsString, Matches, MaxLength, MinLength } from 'class-validator';
 
 export class OAuthAuthorizeDto {
   @IsString()
+  @Matches(/^code$/)
+  responseType!: string;
+
+  @IsString()
   @Matches(/^[a-z0-9][a-z0-9._-]{2,63}$/)
   clientId!: string;
 
