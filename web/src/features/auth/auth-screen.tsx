@@ -6,10 +6,6 @@ import { useAuthStore } from "@features/auth/auth-store";
 type Mode = "login" | "signup";
 
 export function AuthScreen() {
-  // The centralized Auth portal is the single sign-in surface for ecosystem apps.
-  // The return destination is fixed; callers cannot inject an arbitrary redirect.
-  const tceLoginUrl = "https://tce.mrcute.space/login";
-
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -19,12 +15,6 @@ export function AuthScreen() {
   const [useRecovery, setUseRecovery] = useState(false);
   const { accessToken, user, loading, error, signIn, signUp, completeMfa, pendingMfaChallengeToken, cancelMfa, restoreSession, signOut, setError } = useAuthStore();
 
-  useEffect(() => {
-    const returnTo = new URLSearchParams(window.location.search).get("return_to");
-    if (returnTo && returnTo !== tceLoginUrl) {
-      window.history.replaceState(null, "", window.location.pathname);
-    }
-  }, []);
   useEffect(() => { void restoreSession(); }, [restoreSession]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
