@@ -37,7 +37,6 @@ export function AuthScreen() {
       setError("The sign-in request is incomplete or invalid. Return to TCE and try again.");
       return;
     }
-    setOauthStarting(true);
     void authApi.oauthAuthorize({
       clientId, redirectUri, responseType: "code", state, codeChallenge, codeChallengeMethod: "S256",
     }).then(({ transactionId }) => {
@@ -45,7 +44,7 @@ export function AuthScreen() {
       oauthHandled.current = false;
     }).catch((cause) => {
       setError(cause instanceof Error ? cause.message : "Unable to start secure sign-in.");
-    }).finally(() => setOauthStarting(false));
+    });
   }, [pathname, setError]);
 
   useEffect(() => {
