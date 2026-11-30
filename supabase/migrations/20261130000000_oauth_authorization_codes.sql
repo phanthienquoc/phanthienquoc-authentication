@@ -103,7 +103,7 @@ begin
 end;
 $$;
 
-revoke all on public.auth_oauth_transactions from public, anon, authenticated;
+revoke all on public.auth_oauth_transactions from public, anon, authenticated, service_role;
 grant select on public.auth_oauth_transactions to service_role;
 revoke all on function public.auth_create_oauth_transaction(uuid, text, text, text, text, timestamptz) from public, anon, authenticated;
 revoke all on function public.auth_issue_oauth_code(uuid, uuid, bigint, text, timestamptz) from public, anon, authenticated;
