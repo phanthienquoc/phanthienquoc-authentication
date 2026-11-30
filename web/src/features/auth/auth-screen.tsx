@@ -96,9 +96,6 @@ export function AuthScreen() {
           <span className="text-sm font-semibold tracking-wide">MrCute ID</span>
           <span className="rounded-full border border-[var(--line)] px-3 py-1 text-xs text-[var(--muted)]">Secure access</span>
         </div>
-        <div className="mb-4 rounded-2xl border border-[var(--line)] bg-white/[.03] px-4 py-3 text-sm text-[var(--muted)]">
-          Central identity portal · TCE Dashboard is the default relying application.
-        </div>
         <div className="rounded-3xl border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl shadow-black/20 sm:p-9">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--brand)] text-lg font-black text-black">M</div>
