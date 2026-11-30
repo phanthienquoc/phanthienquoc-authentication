@@ -92,18 +92,25 @@ export class AuthController {
     @Body() body: OAuthAuthorizeCompleteDto,
     @Headers('authorization') authorization?: string,
   ) {
-    const userId = this.authenticatedUserId(authorization);
-    const user = await this.repository.findById(userId);
+    const claims = this.jwt.verify(authorization?.startsWith('Bearer ') ? authorization.slice(7) : '');
+    const client = this.oauthClient();
+    if (!claims.aud.includes(client.clientId)) {
+      throw new UnauthorizedException('Access token is not valid for this OAuth client');
+    }
+    const user = await this.repository.findById(claims.sub);
     if (!user || user.status !== 'ACTIVE') throw new UnauthorizedException('Invalid credentials');
+    if (user.mfaEnabled && typeof claims.mfa_verified_at !== 'number') {
+      throw new UnauthorizedException('MFA verification is required before authorizing this client');
+    }
     const code = randomBytes(32).toString('base64url');
     const grant = await this.repository.issueOAuthCode({
       transactionId: body.transactionId,
       userId: user.id,
+      mfaVerifiedAt: claims.mfa_verified_at ?? null,
       codeHash: this.hash(code),
       expiresAt: new Date(Date.now() + 60 * 1000),
     });
     if (!grant) throw new UnauthorizedException('Authorization request expired or already completed');
-    const client = this.oauthClient();
     if (grant.clientId !== client.clientId || grant.redirectUri !== client.redirectUri) {
       throw new UnauthorizedException('OAuth client configuration changed');
     }
@@ -118,17 +125,23 @@ export class AuthController {
       throw new UnauthorizedException('OAuth client or redirect URI is not registered');
     }
     const codeChallenge = createHash('sha256').update(body.codeVerifier).digest('base64url');
-    const userId = await this.repository.consumeOAuthCode({
+    const grant = await this.repository.consumeOAuthCode({
       codeHash: this.hash(body.code),
       clientId: client.clientId,
       redirectUri: client.redirectUri,
       codeChallenge,
     });
-    if (!userId) throw new UnauthorizedException('Invalid, expired, or already used authorization code');
-    const user = await this.repository.findById(userId);
+    if (!grant) throw new UnauthorizedException('Invalid, expired, or already used authorization code');
+    const user = await this.repository.findById(grant.userId);
     if (!user || user.status !== 'ACTIVE') throw new UnauthorizedException('Invalid credentials');
-    const mfaVerifiedAt = user.mfaEnabled ? Math.floor(Date.now() / 1000) : undefined;
-    return { accessToken: this.jwt.issue(user.id, user.role, mfaVerifiedAt), tokenType: 'Bearer', expiresIn: Number(process.env.JWT_ACCESS_TTL_SECONDS ?? 900) };
+    if (user.mfaEnabled && grant.mfaVerifiedAt === null) {
+      throw new UnauthorizedException('MFA verification is required for this session');
+    }
+    return {
+      accessToken: this.jwt.issue(user.id, user.role, grant.mfaVerifiedAt ?? undefined),
+      tokenType: 'Bearer',
+      expiresIn: Number(process.env.JWT_ACCESS_TTL_SECONDS ?? 900),
+    };
   }
 
   @Get('me')
