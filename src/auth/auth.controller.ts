@@ -70,7 +70,7 @@ export class AuthController {
   async oauthAuthorize(@Body() body: OAuthAuthorizeDto) {
     const client = this.oauthClient();
     if (body.clientId !== client.clientId || body.redirectUri !== client.redirectUri ||
-        body.codeChallengeMethod !== 'S256') {
+        body.responseType !== 'code' || body.codeChallengeMethod !== 'S256') {
       throw new UnauthorizedException('OAuth client or redirect URI is not registered');
     }
     const transactionId = randomUUID();
