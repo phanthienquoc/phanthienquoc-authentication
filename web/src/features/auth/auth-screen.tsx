@@ -57,11 +57,17 @@ export function AuthScreen() {
       callback.searchParams.set("code", grant.code);
       callback.searchParams.set("state", grant.state);
       window.location.replace(callback.toString());
-    }).catch((cause) => {
+    }).catch(async (cause) => {
       oauthHandled.current = false;
-      setError(cause instanceof Error ? cause.message : "Unable to complete secure sign-in.");
+      const message = cause instanceof Error ? cause.message : "Unable to complete secure sign-in.";
+      if (message.includes("MFA verification is required")) {
+        await signOut().catch(() => undefined);
+        setError("Please sign in again and complete MFA to continue to TCE Dashboard.");
+        return;
+      }
+      setError(message);
     }).finally(() => setOauthStarting(false));
-  }, [oauthTransactionId, accessToken, user, setError]);
+  }, [oauthTransactionId, accessToken, user, setError, signOut]);
 
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
