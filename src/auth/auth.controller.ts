@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Delete, Get, Headers, HttpCode, HttpStatus, Param, Patch, Post,
+  Body, Controller, Delete, Get, Header, Headers, HttpCode, HttpStatus, Param, Patch, Post,
   Res, UnauthorizedException,
 } from '@nestjs/common';
 import { isIP } from 'node:net';
@@ -88,6 +88,8 @@ export class AuthController {
 
   @Post('oauth/authorize/complete')
   @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store, max-age=0')
+  @Header('Pragma', 'no-cache')
   async oauthAuthorizeComplete(
     @Body() body: OAuthAuthorizeCompleteDto,
     @Headers('authorization') authorization?: string,
@@ -119,6 +121,8 @@ export class AuthController {
 
   @Post('oauth/token')
   @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store, max-age=0')
+  @Header('Pragma', 'no-cache')
   async oauthToken(@Body() body: OAuthTokenDto) {
     const client = this.oauthClient();
     if (body.clientId !== client.clientId || body.redirectUri !== client.redirectUri) {
