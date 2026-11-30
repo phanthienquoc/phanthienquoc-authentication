@@ -192,11 +192,12 @@ export class AuthRepository {
   }
 
   async issueOAuthCode(input: {
-    transactionId: string; userId: string; codeHash: string; expiresAt: Date;
+    transactionId: string; userId: string; mfaVerifiedAt: number | null; codeHash: string; expiresAt: Date;
   }): Promise<{ state: string; redirectUri: string; clientId: string } | null> {
     const { data, error } = await this.supabase.db.rpc('auth_issue_oauth_code', {
       p_transaction_id: input.transactionId,
       p_user_id: input.userId,
+      p_mfa_verified_at: input.mfaVerifiedAt,
       p_code_hash: input.codeHash,
       p_code_expires_at: input.expiresAt.toISOString(),
     });
@@ -208,7 +209,7 @@ export class AuthRepository {
 
   async consumeOAuthCode(input: {
     codeHash: string; clientId: string; redirectUri: string; codeChallenge: string;
-  }): Promise<string | null> {
+  }): Promise<{ userId: string; mfaVerifiedAt: number | null } | null> {
     const { data, error } = await this.supabase.db.rpc('auth_consume_oauth_code', {
       p_code_hash: input.codeHash,
       p_client_id: input.clientId,
@@ -216,7 +217,12 @@ export class AuthRepository {
       p_code_challenge: input.codeChallenge,
     });
     if (error) this.persistenceError();
-    return typeof data === 'string' ? data : null;
+    const result = data as { user_id?: string; mfa_verified_at?: number | null } | null;
+    if (!result?.user_id) return null;
+    return {
+      userId: result.user_id,
+      mfaVerifiedAt: typeof result.mfa_verified_at === 'number' ? result.mfa_verified_at : null,
+    };
   }
 
   async createRefreshSession(input: {
