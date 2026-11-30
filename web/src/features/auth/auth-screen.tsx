@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { usePathname } from "next/navigation";
 import { useAuthStore } from "@features/auth/auth-store";
 import { authApi } from "@services/auth-api";
 
@@ -16,15 +17,15 @@ export function AuthScreen() {
   const [useRecovery, setUseRecovery] = useState(false);
   const [oauthTransactionId, setOauthTransactionId] = useState<string | null>(null);
   const [oauthStarting, setOauthStarting] = useState(false);
-  const [isOAuthFlow, setIsOAuthFlow] = useState(false);
   const oauthHandled = useRef(false);
+  const pathname = usePathname();
+  const isOAuthFlow = pathname === "/authorize";
   const { accessToken, user, loading, error, signIn, signUp, completeMfa, pendingMfaChallengeToken, cancelMfa, restoreSession, signOut, setError } = useAuthStore();
 
   useEffect(() => { void restoreSession(); }, [restoreSession]);
 
   useEffect(() => {
-    if (window.location.pathname !== "/authorize") return;
-    setIsOAuthFlow(true);
+    if (pathname !== "/authorize") return;
     const params = new URLSearchParams(window.location.search);
     const responseType = params.get("response_type");
     const clientId = params.get("client_id") ?? "";
@@ -45,7 +46,7 @@ export function AuthScreen() {
     }).catch((cause) => {
       setError(cause instanceof Error ? cause.message : "Unable to start secure sign-in.");
     }).finally(() => setOauthStarting(false));
-  }, [setError]);
+  }, [pathname, setError]);
 
   useEffect(() => {
     if (!oauthTransactionId || !accessToken || !user || oauthHandled.current) return;
