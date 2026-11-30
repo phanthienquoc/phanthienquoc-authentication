@@ -66,7 +66,7 @@ export type ManagedUserPage = {
 
 export const authApi = {
   oauthAuthorize: (input: {
-    clientId: string; redirectUri: string; state: string;
+    clientId: string; redirectUri: string; responseType: 'code'; state: string;
     codeChallenge: string; codeChallengeMethod: "S256";
   }) => request<{ transactionId: string; expiresInSeconds: number }>("/auth/oauth/authorize", {
     method: "POST",
