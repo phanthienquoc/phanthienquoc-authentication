@@ -37,6 +37,7 @@ export class AuthRepository {
       'mfa_recovery_codes',
       'auth_passkey_challenges',
       'auth_passkey_credentials',
+      'auth_oauth_transactions',
     ]) {
       const columns = table === 'users' ? 'id,status' : 'id';
       const { error } = await this.supabase.db.from(table).select(columns).limit(1);
