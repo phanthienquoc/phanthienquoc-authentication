@@ -91,7 +91,7 @@ jobs:
         env:
           IMAGE: ${{ steps.image.outputs.image }}
           TAG: ${{ steps.image.outputs.tag }}
-          EXPECTED_DIGEST: ${{ steps.image.outputs.digest }}
+          EXPECTED_DIGEST: ${{ needs.publish.outputs.digest }}
         run: |
           set -euo pipefail
           inspect="$(docker buildx imagetools inspect "$IMAGE:$TAG")"
@@ -125,7 +125,7 @@ jobs:
           SOURCE_EVENT: ${{ github.event_name }}
           SOURCE_HEAD_SHA: ${{ github.sha }}
           IMAGE: ghcr.io/${{ github.repository_owner }}/auth-service/web
-          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+          IMAGE_DIGEST: ${{ needs.publish.outputs.digest }}
         run: |
           set -euo pipefail
           [[ -n "${GH_TOKEN:-}" ]] || { echo "::error::Missing PLATFORM_INFRA_DISPATCH_TOKEN; refusing to leave a published image unpromoted."; exit 1; }
