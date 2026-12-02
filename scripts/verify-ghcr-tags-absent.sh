@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-image="${1:-}"
-sha_tag="${2:-}"
-release_tag="${3:-}"
+image="\${1:-}"
+sha_tag="\${2:-}"
+release_tag="\${3:-}"
 
-[[ "$image" =~ ^ghcr\\.io/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || {
+[[ "$image" =~ ^ghcr\.io/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || {
   echo "Usage: $0 ghcr.io/owner/package <full-source-sha> <prod-vX.Y.Z-full-source-sha>" >&2
   exit 2
 }
@@ -13,7 +13,7 @@ release_tag="${3:-}"
   echo "Expected a full 40-character lowercase source SHA; refusing publication." >&2
   exit 2
 }
-[[ "$release_tag" =~ ^prod-v[0-9]+\\.[0-9]+\\.[0-9]+-[0-9a-f]{40}$ ]] || {
+[[ "$release_tag" =~ ^prod-v[0-9]+\.[0-9]+\.[0-9]+-[0-9a-f]{40}$ ]] || {
   echo "Expected a stable semver release tag containing a full source SHA; refusing publication." >&2
   exit 2
 }
@@ -41,7 +41,7 @@ for tag in "$sha_tag" "$release_tag"; do
   # for absence: those must continue to fail closed.
   if grep -Eiq 'unauthorized|authentication required|denied|forbidden|no basic auth|failed to authorize|timeout|temporary failure|connection refused|i/o timeout|TLS handshake timeout' <<< "$inspect_output"; then
     echo "::error::GHCR inspection was not authorized or could not reach the registry; refusing publication: $reference" >&2
-    printf '%s\\n' "$inspect_output" >&2
+    printf '%s\n' "$inspect_output" >&2
     exit 1
   fi
 
@@ -51,7 +51,7 @@ for tag in "$sha_tag" "$release_tag"; do
   fi
 
   echo "::error::Unable to verify whether Auth tag is absent (docker exit $inspect_status); refusing publication: $reference" >&2
-  printf '%s\\n' "$inspect_output" >&2
+  printf '%s\n' "$inspect_output" >&2
   exit 1
 done
 
