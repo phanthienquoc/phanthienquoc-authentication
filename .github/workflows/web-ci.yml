@@ -12,6 +12,7 @@ on:
     paths:
       - "web/**"
       - ".github/workflows/web-ci.yml"
+      - ".github/workflows/web-release.yml"
   workflow_dispatch:
 
 permissions:
