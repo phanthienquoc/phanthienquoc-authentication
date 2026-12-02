@@ -93,7 +93,7 @@ jobs:
         env:
           IMAGE: ${{ steps.image.outputs.image }}
           TAG: ${{ steps.image.outputs.tag }}
-          EXPECTED_DIGEST: ${{ needs.publish.outputs.digest }}
+          EXPECTED_DIGEST: ${{ steps.image.outputs.digest }}
         run: |
           set -euo pipefail
           inspect="$(docker buildx imagetools inspect "$IMAGE:$TAG")"
