@@ -39,3 +39,17 @@ For the final TCE integration, extract `web/src/lib/auth/types.ts`, `web/src/ser
 ## Current limitations
 
 This is an initial UI scaffold. The NestJS Dockerfile still builds and runs the backend only, so this UI needs its own build/deployment lane or a separate frontend service to be served at `auth.mrcute.space`. Do not change the backend container command to Next.js.
+
+## Central login rollout status (TCE)
+
+The Auth Web application is the canonical credential-entry surface. It is hosted separately from the NestJS API and must be deployed as a distinct frontend service; do not replace the NestJS API container entrypoint.
+
+The current password/MFA API and cookie contract is **not yet a browser SSO handoff contract**. The following must be implemented and verified before redirecting production TCE users to this UI:
+- a registered TCE client with exact allowlisted redirect URI(s);
+- an OAuth 2.1 Authorization Code + PKCE (S256) transaction with server-side state/nonce and short expiry;
+- a single-use authorization code bound to client, redirect URI and PKCE challenge, stored hashed and atomically consumed;
+- a TCE callback exchange that does not put access tokens or refresh tokens in URLs, browser history, logs or referrers;
+- an explicit decision on the TCE backend-for-frontend/session-cookie boundary and CSRF protection;
+- browser tests for login, MFA/recovery, passkeys, cancellation, replay, expiry, open-redirect rejection, refresh rotation and logout.
+
+Do not enable production redirection until those gates and the Auth Web deployment are complete. Existing `/auth/*` API routes and the NestJS service container remain unchanged.
