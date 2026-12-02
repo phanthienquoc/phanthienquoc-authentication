@@ -40,6 +40,36 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.auth_admin_audit_events'::regclass AND conname='auth_admin_audit_events_reason_code_check') THEN
     ALTER TABLE public.auth_admin_audit_events ADD CONSTRAINT auth_admin_audit_events_reason_code_check CHECK (reason_code IS NULL OR reason_code IN ('ADMIN_REQUEST','SECURITY_REVIEW','COMPROMISED_ACCOUNT','POLICY_VIOLATION','OTHER'));
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.auth_admin_audit_events'::regclass AND conname='auth_admin_audit_events_before_role_check') THEN
+    ALTER TABLE public.auth_admin_audit_events ADD CONSTRAINT auth_admin_audit_events_before_role_check CHECK (before_role IS NULL OR before_role IN ('USER','ADMIN'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.auth_admin_audit_events'::regclass AND conname='auth_admin_audit_events_after_role_check') THEN
+    ALTER TABLE public.auth_admin_audit_events ADD CONSTRAINT auth_admin_audit_events_after_role_check CHECK (after_role IS NULL OR after_role IN ('USER','ADMIN'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.auth_admin_audit_events'::regclass AND conname='auth_admin_audit_events_before_status_check') THEN
+    ALTER TABLE public.auth_admin_audit_events ADD CONSTRAINT auth_admin_audit_events_before_status_check CHECK (before_status IS NULL OR before_status IN ('ACTIVE','SUSPENDED'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.auth_admin_audit_events'::regclass AND conname='auth_admin_audit_events_after_status_check') THEN
+    ALTER TABLE public.auth_admin_audit_events ADD CONSTRAINT auth_admin_audit_events_after_status_check CHECK (after_status IS NULL OR after_status IN ('ACTIVE','SUSPENDED'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.auth_admin_audit_events'::regclass AND conname='auth_admin_audit_events_success_shape_check') THEN
+    ALTER TABLE public.auth_admin_audit_events ADD CONSTRAINT auth_admin_audit_events_success_shape_check CHECK (
+      outcome <> 'SUCCESS'
+      OR (
+        actor_user_id IS NOT NULL AND target_user_id IS NOT NULL
+        AND (
+          (action = 'USER_ROLE_CHANGED' AND before_role IS NOT NULL AND after_role IS NOT NULL
+            AND before_role <> after_role AND before_status IS NULL AND after_status IS NULL)
+          OR (action = 'USER_SUSPENDED' AND before_status = 'ACTIVE' AND after_status = 'SUSPENDED'
+            AND before_role IS NULL AND after_role IS NULL)
+          OR (action = 'USER_REACTIVATED' AND before_status = 'SUSPENDED' AND after_status = 'ACTIVE'
+            AND before_role IS NULL AND after_role IS NULL)
+          OR (action = 'USER_SESSIONS_REVOKED' AND before_role IS NULL AND after_role IS NULL
+            AND before_status IS NULL AND after_status IS NULL)
+        )
+      )
+    );
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.auth_admin_audit_events'::regclass AND conname='auth_admin_audit_events_request_id_check') THEN
     ALTER TABLE public.auth_admin_audit_events ADD CONSTRAINT auth_admin_audit_events_request_id_check CHECK (request_id IS NULL OR request_id ~ '^[A-Za-z0-9._:-]{1,128}$');
   END IF;
