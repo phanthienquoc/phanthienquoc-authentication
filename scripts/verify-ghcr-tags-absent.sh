@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-image="\${1:-}"
-sha_tag="\${2:-}"
-release_tag="\${3:-}"
+image="${1:-}"
+sha_tag="${2:-}"
+release_tag="${3:-}"
 
 [[ "$image" =~ ^ghcr\.io/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || {
   echo "Usage: $0 ghcr.io/owner/package <full-source-sha> <prod-vX.Y.Z-full-source-sha>" >&2
@@ -45,7 +45,7 @@ for tag in "$sha_tag" "$release_tag"; do
     exit 1
   fi
 
-  if grep -Eiq '(^|[^[:alpha:]])404([^0-9]|$)|manifest unknown|name_unknown|no such manifest|manifest not found|(^|[[:space:]])not found([[:space:]]|$)' <<< "$inspect_output"; then
+  if grep -Eiq '(^|[^[:alpha:]])404([^0-9]|$)|manifest unknown|name_unknown|no such manifest|manifest not found|:[[:space:]]*not found([[:space:]]|$)' <<< "$inspect_output"; then
     echo "Verified immutable Auth tag is absent: $reference"
     continue
   fi
