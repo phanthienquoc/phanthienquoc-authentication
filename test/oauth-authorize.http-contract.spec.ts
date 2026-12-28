@@ -27,7 +27,7 @@ describe('OAuth authorize HTTP contract', () => {
   it('completes the Authorization Code flow with PKCE S256 and one-time code consumption', async () => {
     const redirectUri = 'https://tce.mrcute.space/auth/callback';
     const state = 's'.repeat(32);
-    const codeChallenge = 'c'.repeat(43);
+    const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
     const codeVerifier = 'v'.repeat(43);
     const user = {
       id: 'user-1',
