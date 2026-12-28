@@ -28,7 +28,6 @@ describe('OAuth authorize HTTP contract', () => {
     const redirectUri = 'https://tce.mrcute.space/auth/callback';
     const state = 's'.repeat(32);
     const codeChallenge = 'c'.repeat(43);
-    const transactionId = '123e4567-e89b-42d3-a456-426614174000';
     const codeVerifier = 'v'.repeat(43);
     const user = {
       id: 'user-1',
@@ -80,7 +79,7 @@ describe('OAuth authorize HTTP contract', () => {
     }));
 
     const completed = await controller.oauthAuthorizeComplete(
-      { transactionId },
+      { transactionId: authorization.transactionId },
       'Bearer authenticated-session-token',
     );
     expect(completed).toEqual({
@@ -89,7 +88,7 @@ describe('OAuth authorize HTTP contract', () => {
       redirectUri,
     });
     expect(repository.issueOAuthCode).toHaveBeenCalledWith(expect.objectContaining({
-      transactionId,
+      transactionId: authorization.transactionId,
       userId: user.id,
       codeHash: createHash('sha256').update(completed.code).digest('hex'),
       expiresAt: expect.any(Date),
