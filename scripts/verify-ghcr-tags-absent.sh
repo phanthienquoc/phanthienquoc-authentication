@@ -5,7 +5,7 @@ image="${1:-}"
 sha_tag="${2:-}"
 release_tag="${3:-}"
 
-[[ "$image" =~ ^ghcr\\.io/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || {
+[[ "$image" =~ ^ghcr\.io/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || {
   echo "Usage: $0 ghcr.io/owner/package/image <full-source-sha> <prod-vX.Y.Z-full-source-sha>" >&2
   exit 2
 }
@@ -13,7 +13,7 @@ release_tag="${3:-}"
   echo "Expected a full 40-character lowercase source SHA; refusing publication." >&2
   exit 2
 }
-[[ "$release_tag" =~ ^prod-v[0-9]+\\.[0-9]+\\.[0-9]+-[0-9a-f]{40}$ ]] || {
+[[ "$release_tag" =~ ^prod-v[0-9]+\.[0-9]+\.[0-9]+-[0-9a-f]{40}$ ]] || {
   echo "Expected a stable semver release tag containing a full source SHA; refusing publication." >&2
   exit 2
 }
@@ -41,7 +41,7 @@ for tag in "$sha_tag" "$release_tag"; do
   # inaccessible/private packages as 404, and publishing must fail closed.
   if grep -Eiq 'unauthorized|authentication required|denied|forbidden|no basic auth|failed to authorize|timeout|temporary failure|connection refused|i/o timeout|TLS handshake timeout|repository not found' <<< "$inspect_output"; then
     echo "::error::Unable to verify whether Auth tag is absent (registry access/transport error, docker exit $inspect_status): $reference" >&2
-    printf '%s\\n' "$inspect_output" >&2
+    printf '%s\n' "$inspect_output" >&2
     exit 1
   fi
 
@@ -51,7 +51,7 @@ for tag in "$sha_tag" "$release_tag"; do
   fi
 
   echo "::error::Unable to verify whether Auth tag is absent (docker exit $inspect_status); refusing publication: $reference" >&2
-  printf '%s\\n' "$inspect_output" >&2
+  printf '%s\n' "$inspect_output" >&2
   exit 1
 done
 
