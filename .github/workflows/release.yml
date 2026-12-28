@@ -45,6 +45,8 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
+      - name: Test immutable GHCR tag guard
+        run: bash scripts/test-verify-ghcr-tags-absent.sh
 
   publish:
     name: Build and publish ARM64 image with version and SHA tags

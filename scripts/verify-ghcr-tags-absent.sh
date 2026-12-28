@@ -36,13 +36,16 @@ for tag in "$sha_tag" "$release_tag"; do
     inspect_status=$?
   fi
 
+  # Treat only an explicit missing-manifest response as absence. In particular,
+  # do not classify "repository not found" as a missing tag: GHCR can mask
+  # inaccessible/private packages as 404, and publishing must fail closed.
   if grep -Eiq 'unauthorized|authentication required|denied|forbidden|no basic auth|failed to authorize|timeout|temporary failure|connection refused|i/o timeout|TLS handshake timeout|repository not found' <<< "$inspect_output"; then
     echo "::error::Unable to verify whether Auth tag is absent (registry access/transport error, docker exit $inspect_status): $reference" >&2
     printf '%s\n' "$inspect_output" >&2
     exit 1
   fi
 
-  if grep -Eiq '(^|[^[:alpha:]])404([^0-9]|$)|manifest unknown|name_unknown|no such manifest|manifest not found|(^|[[:space:]])not found([[:space:]]|$)' <<< "$inspect_output"; then
+  if grep -Eiq '(^|[^[:alpha:]])404([^0-9]|$)|manifest unknown|name_unknown|no such manifest|manifest not found|:[[:space:]]*not found([[:space:]]|$)' <<< "$inspect_output"; then
     echo "Verified immutable Auth tag is absent: $reference"
     continue
   fi
