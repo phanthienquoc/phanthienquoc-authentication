@@ -30,7 +30,6 @@ describe('OAuth authorize HTTP contract', () => {
     const codeChallenge = 'c'.repeat(43);
     const transactionId = '123e4567-e89b-42d3-a456-426614174000';
     const codeVerifier = 'v'.repeat(43);
-    const code = 'a'.repeat(43);
     const user = {
       id: 'user-1',
       role: 'USER',
@@ -84,23 +83,27 @@ describe('OAuth authorize HTTP contract', () => {
       { transactionId },
       'Bearer authenticated-session-token',
     );
-    expect(completed).toEqual({ code, state, redirectUri });
+    expect(completed).toEqual({
+      code: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+      state,
+      redirectUri,
+    });
     expect(repository.issueOAuthCode).toHaveBeenCalledWith(expect.objectContaining({
       transactionId,
       userId: user.id,
-      codeHash: expect.any(String),
+      codeHash: createHash('sha256').update(completed.code).digest('hex'),
       expiresAt: expect.any(Date),
     }));
 
     const exchanged = await controller.oauthToken({
-      code,
+      code: completed.code,
       clientId: 'tce-dashboard',
       redirectUri,
       codeVerifier,
     });
     const expectedChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
     expect(repository.consumeOAuthCode).toHaveBeenCalledWith({
-      codeHash: createHash('sha256').update(code).digest('hex'),
+      codeHash: createHash('sha256').update(completed.code).digest('hex'),
       clientId: 'tce-dashboard',
       redirectUri,
       codeChallenge: expectedChallenge,
