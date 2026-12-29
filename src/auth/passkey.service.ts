@@ -14,7 +14,9 @@ import type { Response } from 'express';
 const isProduction = () => process.env.NODE_ENV === 'production';
 const rpName = () => process.env.PASSKEY_RP_NAME || 'MrCute';
 const rpID = () => process.env.PASSKEY_RP_ID || (isProduction() ? '' : 'localhost');
-const origin = () => process.env.PASSKEY_ORIGIN || (isProduction() ? '' : 'http://localhost:3000');
+// Comma-separated: passkeys share one RP ID but are used from several sites (Auth and TCE).
+const origins = () => (process.env.PASSKEY_ORIGIN || (isProduction() ? '' : 'http://localhost:3000'))
+  .split(',').map((value) => value.trim()).filter(Boolean);
 
 @Injectable()
 export class PasskeyService {
@@ -26,9 +28,9 @@ export class PasskeyService {
 
   private requireConfig() {
     const configuredRpID = rpID();
-    const configuredOrigin = origin();
-    if (!configuredRpID || !configuredOrigin) throw new BadRequestException('Passkey is not configured');
-    if (isProduction() && (configuredRpID === 'localhost' || configuredOrigin.startsWith('http://localhost'))) {
+    const configuredOrigins = origins();
+    if (!configuredRpID || configuredOrigins.length === 0) throw new BadRequestException('Passkey is not configured');
+    if (isProduction() && (configuredRpID === 'localhost' || configuredOrigins.some((value) => value.startsWith('http://localhost')))) {
       throw new BadRequestException('Passkey production domain is misconfigured');
     }
   }
@@ -62,7 +64,7 @@ export class PasskeyService {
     const verification = await verifyRegistrationResponse({
       response,
       expectedChallenge: clientData.challenge,
-      expectedOrigin: origin(),
+      expectedOrigin: origins(),
       expectedRPID: rpID(),
       requireUserVerification: true,
     });
@@ -96,7 +98,7 @@ export class PasskeyService {
     const verification = await verifyAuthenticationResponse({
       response,
       expectedChallenge: clientData.challenge,
-      expectedOrigin: origin(),
+      expectedOrigin: origins(),
       expectedRPID: rpID(),
       credential: {
         id: credential.credential_id,

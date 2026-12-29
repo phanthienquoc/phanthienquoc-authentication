@@ -20,9 +20,11 @@ export class PasskeyPayloadDto {
   @IsObject()
   clientExtensionResults?: Record<string, unknown>;
 
+  // WebAuthn defines this as a string; clients ignore values they do not know.
   @IsOptional()
-  @IsObject()
-  authenticatorAttachment?: Record<string, unknown>;
+  @IsString()
+  @MaxLength(64)
+  authenticatorAttachment?: string;
 }
 
 export class RenamePasskeyDto {
