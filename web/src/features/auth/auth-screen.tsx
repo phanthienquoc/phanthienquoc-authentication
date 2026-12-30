@@ -1,13 +1,56 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { useAuthStore } from "@features/auth/auth-store";
+import { locales, useLocale } from "@features/auth/i18n";
 import { authApi } from "@services/auth-api";
 
 type Mode = "login" | "signup";
 
+const modes: ReadonlyArray<{ value: Mode; label: string }> = [
+  { value: "login", label: "Sign in" },
+  { value: "signup", label: "Create account" },
+];
+
+// Control styles match TCE Dashboard's Button, Input and Segmented components.
+const primaryButton =
+  "inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-accent px-4 text-base font-semibold text-accent-fg transition-colors hover:bg-accent/90 disabled:cursor-not-allowed disabled:bg-raised disabled:text-muted";
+const ghostButton =
+  "inline-flex min-h-10 w-full items-center justify-center rounded-lg px-3.5 text-sm font-semibold text-accent transition-colors hover:bg-raised";
+const inputClass =
+  "h-11 w-full min-w-0 rounded-lg border border-muted/60 bg-bg px-3 text-base text-fg placeholder:text-muted focus-visible:border-accent";
+const labelClass = "mb-1.5 block text-xs font-semibold text-muted";
+
+function Segmented<T extends string>({ label, value, options, onChange }: {
+  label: string;
+  value: T;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-lg border border-line bg-surface p-0.5">
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={option.value === value}
+          onClick={() => onChange(option.value)}
+          className={`min-h-9 rounded-md px-2 text-sm font-medium transition-colors ${option.value === value ? "bg-raised text-fg" : "text-muted hover:text-fg"}`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ErrorNote({ children }: { children: ReactNode }) {
+  return <p role="alert" className="rounded-xl border border-down/30 bg-down/10 px-4 py-3 text-sm text-down">{children}</p>;
+}
+
 export function AuthScreen() {
+  const { locale, setLocale, t } = useLocale();
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -102,106 +145,86 @@ export function AuthScreen() {
     }
   }
 
-  if (accessToken && user) {
-    return (
-      <main className="mx-auto flex min-h-screen w-full max-w-6xl items-center px-5 py-10">
-        <section className="w-full rounded-3xl border border-[var(--line)] bg-[var(--panel)] p-8 md:p-12">
-          <p className="text-xs font-semibold uppercase tracking-[.24em] text-[var(--brand)]">MrCute ID</p>
-          <h1 className="mt-5 text-3xl font-semibold">{oauthTransactionId ? "Completing secure sign-in…" : "You’re signed in."}</h1>
-          <p className="mt-3 text-[var(--muted)]">{oauthTransactionId ? "Returning you to TCE Dashboard." : "One identity, ready to connect across your apps."}</p>
-          <div className="mt-8 rounded-2xl border border-[var(--line)] bg-black/20 p-5">
-            <p className="text-sm text-[var(--muted)]">Signed in as</p>
-            <p className="mt-1 break-all text-lg">{user.email}</p>
-            <p className="mt-2 text-sm text-[var(--muted)]">Role: {user.role} · MFA {user.mfaEnabled ? "enabled" : "not enabled"}</p>
-          {error && <p role="alert" className="mt-4 rounded-xl border border-red-900/60 bg-red-950/30 px-4 py-3 text-sm text-red-300">{error}</p>}
-          {oauthTransactionId && error && (
-            <button onClick={() => window.location.reload()} className="mt-4 text-sm underline">
-              Restart secure sign-in
-            </button>
-          )}
-          </div>
-          <button onClick={() => void signOut()} className="mt-7 rounded-xl bg-[var(--brand)] px-5 py-3 font-semibold text-black disabled:opacity-60" disabled={loading}>Sign out</button>
-        </section>
-      </main>
-    );
-  }
+  const signedIn = Boolean(accessToken && user);
+  const busy = loading || oauthStarting;
 
   return (
-    <main className="mx-auto grid min-h-screen w-full max-w-7xl items-center gap-12 px-5 py-8 lg:grid-cols-[1.1fr_.9fr] lg:px-10">
-      <section className="hidden lg:block">
-        <div className="inline-flex items-center gap-3 rounded-full border border-[var(--line)] bg-white/[.03] px-4 py-2 text-sm text-slate-300">
-          <span className="h-2 w-2 rounded-full bg-[var(--brand)]" />
-          One identity · Multiple apps
-        </div>
-        <div className="mt-12 max-w-2xl">
-          <p className="text-sm font-semibold uppercase tracking-[.32em] text-[var(--brand)]">MrCute platform</p>
-          <h1 className="mt-5 text-6xl font-semibold leading-[1.05] tracking-[-.05em]">Your work.<br />One secure ID.</h1>
-          <p className="mt-6 max-w-lg text-lg leading-8 text-[var(--muted)]">Sign in once and connect to the tools you use, starting with TCE Dashboard.</p>
-        </div>
-        <div className="mt-14 grid max-w-xl grid-cols-2 gap-3">
-          <div className="rounded-2xl border border-[var(--line)] bg-white/[.025] p-5">
-            <p className="text-sm text-[var(--muted)]">IDENTITY</p><p className="mt-2 text-lg">Centralized auth</p>
+    <main className="grid min-h-dvh place-items-center px-4 py-8">
+      <div className="w-full max-w-sm">
+        <header className="mb-4 flex items-center justify-between gap-3">
+          <p className="text-lg font-bold tracking-tight">TCE</p>
+          <div className="w-48">
+            <Segmented label={t("Language")} value={locale} options={locales} onChange={setLocale} />
           </div>
-          <div className="rounded-2xl border border-[var(--line)] bg-white/[.025] p-5">
-            <p className="text-sm text-[var(--muted)]">SECURITY</p><p className="mt-2 text-lg">Session protection</p>
-          </div>
-        </div>
-        <p className="mt-14 text-xs text-slate-600">MR CUTE · IDENTITY PLATFORM</p>
-      </section>
+        </header>
 
-      <section className="mx-auto w-full max-w-md">
-        <div className="mb-8 flex items-center justify-between lg:hidden">
-          <span className="text-sm font-semibold tracking-wide">MrCute ID</span>
-          <span className="rounded-full border border-[var(--line)] px-3 py-1 text-xs text-[var(--muted)]">Secure access</span>
-        </div>
-        <div className="rounded-3xl border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl shadow-black/20 sm:p-9">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--brand)] text-lg font-black text-black">M</div>
-            <div><p className="font-semibold">MrCute ID</p><p className="mt-1 text-xs text-[var(--muted)]">Secure account access</p></div>
-          </div>
-
-          {!pendingMfa ? (
+        <section className="rounded-xl border border-line bg-surface p-5">
+          {signedIn && user ? (
             <>
-              <h2 className="mt-9 text-2xl font-semibold tracking-tight">{isOAuthFlow ? "Sign in to TCE Dashboard" : mode === "login" ? "Welcome back" : "Create your account"}</h2>
-              <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{mode === "login" ? "Enter your details to access your workspace." : "Use a valid email and a password of at least 12 characters."}</p>
-              <div className="mt-7 grid grid-cols-2 rounded-xl border border-[var(--line)] p-1">
-                <button type="button" onClick={() => { setMode("login"); setError(null); }} className={`rounded-lg px-3 py-2.5 text-sm font-medium transition ${mode === "login" ? "bg-white/10 text-white" : "text-[var(--muted)]"}`}>Sign in</button>
-                <button type="button" onClick={() => { setMode("signup"); setError(null); }} className={`rounded-lg px-3 py-2.5 text-sm font-medium transition ${mode === "signup" ? "bg-white/10 text-white" : "text-[var(--muted)]"}`}>Create account</button>
+              <h1 className="text-xl font-semibold">{t(oauthTransactionId ? "Completing secure sign-in" : "You’re signed in")}</h1>
+              {oauthTransactionId && !error && <p className="mt-2 text-sm text-muted">{t("Returning you to TCE Dashboard.")}</p>}
+              <div className="mt-4 border-t border-line pt-4">
+                <p className="text-xs font-medium text-muted">{t("Signed in as")}</p>
+                <p className="mt-1 break-all text-base font-semibold">{user.email}</p>
+                <p className="mt-1 text-sm text-muted">{user.role} · {t(user.mfaEnabled ? "Two-step verification is on" : "Two-step verification is off")}</p>
               </div>
-              <form className="mt-6 space-y-4" onSubmit={onSubmit}>
-                <label className="block text-sm font-medium">Email address
-                  <input type="email" autoComplete="email" required maxLength={320} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="mt-2 w-full rounded-xl border border-[var(--line)] bg-[#090d15] px-4 py-3.5 text-sm outline-none transition placeholder:text-slate-600 focus:border-[var(--brand)]" />
-                </label>
-                <label className="block text-sm font-medium">Password
-                  <div className="relative mt-2">
-                    <input type={showPassword ? "text" : "password"} autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={mode === "signup" ? 12 : 1} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={mode === "signup" ? "At least 12 characters" : "Enter your password"} className="w-full rounded-xl border border-[var(--line)] bg-[#090d15] px-4 py-3.5 pr-20 text-sm outline-none transition placeholder:text-slate-600 focus:border-[var(--brand)]" />
-                    <button type="button" onClick={() => setShowPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[var(--muted)]">{showPassword ? "Hide" : "Show"}</button>
-                  </div>
-                </label>
-                {error && <p role="alert" className="rounded-xl border border-red-900/60 bg-red-950/30 px-4 py-3 text-sm text-red-300">{error}</p>}
-                <button type="submit" disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-4 py-3.5 text-sm font-bold text-black transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60">
-                  {loading || oauthStarting ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"} <span aria-hidden="true">↗</span>
-                </button>
+              <div className="mt-5 grid gap-3">
+                {error && <ErrorNote>{t(error)}</ErrorNote>}
+                {oauthTransactionId && error && (
+                  <button type="button" onClick={() => window.location.reload()} className={primaryButton}>{t("Restart secure sign-in")}</button>
+                )}
+                <button type="button" onClick={() => void signOut()} disabled={loading} className={ghostButton}>{t("Sign out")}</button>
+              </div>
+            </>
+          ) : pendingMfa ? (
+            <>
+              <h1 className="text-xl font-semibold">{t("Verify it’s you")}</h1>
+              <p className="mt-2 text-sm text-muted">{t(useRecovery ? "Enter one of your recovery codes." : "Enter the code from your authenticator app.")}</p>
+              <form className="mt-5 grid gap-4" onSubmit={onMfaSubmit}>
+                <div>
+                  <label htmlFor="mfa-code" className={labelClass}>{t(useRecovery ? "Recovery code" : "Authenticator code")}</label>
+                  <input id="mfa-code" required value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} inputMode={useRecovery ? "text" : "numeric"} autoComplete="one-time-code" className={inputClass} />
+                </div>
+                {error && <ErrorNote>{t(error)}</ErrorNote>}
+                <button type="submit" disabled={loading} className={primaryButton}>{t(loading ? "Verifying…" : "Verify and sign in")}</button>
+                <div className="grid gap-1">
+                  <button type="button" onClick={() => { setUseRecovery((v) => !v); setMfaCode(""); }} className={ghostButton}>{t(useRecovery ? "Use authenticator code" : "Use recovery code instead")}</button>
+                  <button type="button" onClick={() => { setPendingMfa(false); setMfaCode(""); cancelMfa(); setError(null); }} className={ghostButton}>{t("Back to sign in")}</button>
+                </div>
               </form>
             </>
           ) : (
             <>
-              <h2 className="mt-9 text-2xl font-semibold">Verify it’s you</h2>
-              <p className="mt-2 text-sm leading-6 text-[var(--muted)]">Enter the code from your authenticator app or use a recovery code.</p>
-              <form className="mt-6 space-y-4" onSubmit={onMfaSubmit}>
-                <label className="block text-sm font-medium">{useRecovery ? "Recovery code" : "Authenticator code"}
-                  <input required value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} autoComplete="one-time-code" className="mt-2 w-full rounded-xl border border-[var(--line)] bg-[#090d15] px-4 py-3.5 text-sm outline-none focus:border-[var(--brand)]" />
-                </label>
-                {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-                <button type="submit" disabled={loading} className="w-full rounded-xl bg-[var(--brand)] px-4 py-3.5 text-sm font-bold text-black disabled:opacity-60">{loading ? "Verifying…" : "Verify and sign in"}</button>
-                <button type="button" onClick={() => { setUseRecovery((v) => !v); setMfaCode(""); }} className="w-full py-2 text-sm text-[var(--muted)]">{useRecovery ? "Use authenticator code" : "Use recovery code instead"}</button>
-                <button type="button" onClick={() => { setPendingMfa(false); setMfaCode(""); cancelMfa(); setError(null); }} className="w-full py-2 text-sm text-[var(--muted)]">Back to sign in</button>
+              <h1 className="text-xl font-semibold">{t(mode === "signup" ? "Create your account" : isOAuthFlow ? "Sign in to TCE Dashboard" : "Welcome back")}</h1>
+              <p className="mt-2 text-sm text-muted">{t(mode === "login" ? "Enter your email and password to continue." : "Use a valid email and a password of at least 12 characters.")}</p>
+              <div className="mt-5">
+                <Segmented
+                  label="MrCute ID"
+                  value={mode}
+                  options={modes.map((option) => ({ ...option, label: t(option.label) }))}
+                  onChange={(next) => { setMode(next); setError(null); }}
+                />
+              </div>
+              <form className="mt-5 grid gap-4" onSubmit={onSubmit}>
+                <div>
+                  <label htmlFor="email" className={labelClass}>{t("Email")}</label>
+                  <input id="email" type="email" autoComplete="email" required maxLength={320} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className={inputClass} />
+                </div>
+                <div>
+                  <label htmlFor="password" className={labelClass}>{t("Password")}</label>
+                  <div className="relative">
+                    <input id="password" type={showPassword ? "text" : "password"} autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={mode === "signup" ? 12 : 1} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={mode === "signup" ? t("At least 12 characters") : undefined} className={`${inputClass} pr-16`} />
+                    <button type="button" aria-label={t(showPassword ? "Hide password" : "Show password")} onClick={() => setShowPassword((v) => !v)} className="absolute inset-y-0 right-0 rounded-lg px-3 text-sm font-medium text-accent">{t(showPassword ? "Hide" : "Show")}</button>
+                  </div>
+                </div>
+                {error && <ErrorNote>{t(error)}</ErrorNote>}
+                <button type="submit" disabled={busy} className={primaryButton}>{t(busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account")}</button>
               </form>
             </>
           )}
-        </div>
-        <p className="mt-5 text-center text-xs leading-5 text-slate-600">Protected by MrCute Authentication · Your credentials are sent securely to the auth service.</p>
-      </section>
+        </section>
+        <p className="mt-4 text-center text-xs text-muted">{t("Secured by MrCute ID")}</p>
+      </div>
     </main>
   );
 }
