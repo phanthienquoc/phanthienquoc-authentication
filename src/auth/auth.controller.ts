@@ -68,9 +68,8 @@ export class AuthController {
   @Post('oauth/authorize')
   @HttpCode(HttpStatus.CREATED)
   async oauthAuthorize(@Body() body: OAuthAuthorizeDto) {
-    const client = this.oauthClient();
-    if (body.clientId !== client.clientId || body.redirectUri !== client.redirectUri ||
-        body.responseType !== 'code' || body.codeChallengeMethod !== 'S256') {
+    const client = this.oauthClient(body.clientId, body.redirectUri);
+    if (!client || body.responseType !== 'code' || body.codeChallengeMethod !== 'S256') {
       throw new UnauthorizedException('OAuth client or redirect URI is not registered');
     }
     const transactionId = randomUUID();
@@ -95,8 +94,8 @@ export class AuthController {
     @Headers('authorization') authorization?: string,
   ) {
     const claims = this.jwt.verify(authorization?.startsWith('Bearer ') ? authorization.slice(7) : '');
-    const client = this.oauthClient();
-    if (!claims.aud.includes(client.clientId)) {
+    // Every browser session here is issued for the primary client, whichever client it then authorizes.
+    if (!claims.aud.includes(this.oauthClients()[0].clientId)) {
       throw new UnauthorizedException('Access token is not valid for this OAuth client');
     }
     const user = await this.repository.findById(claims.sub);
@@ -113,7 +112,7 @@ export class AuthController {
       expiresAt: new Date(Date.now() + 60 * 1000),
     });
     if (!grant) throw new UnauthorizedException('Authorization request expired or already completed');
-    if (grant.clientId !== client.clientId || grant.redirectUri !== client.redirectUri) {
+    if (!this.oauthClient(grant.clientId, grant.redirectUri)) {
       throw new UnauthorizedException('OAuth client configuration changed');
     }
     return { code, state: grant.state, redirectUri: grant.redirectUri };
@@ -124,8 +123,8 @@ export class AuthController {
   @Header('Cache-Control', 'no-store, max-age=0')
   @Header('Pragma', 'no-cache')
   async oauthToken(@Body() body: OAuthTokenDto) {
-    const client = this.oauthClient();
-    if (body.clientId !== client.clientId || body.redirectUri !== client.redirectUri) {
+    const client = this.oauthClient(body.clientId, body.redirectUri);
+    if (!client) {
       throw new UnauthorizedException('OAuth client or redirect URI is not registered');
     }
     const codeChallenge = createHash('sha256').update(body.codeVerifier).digest('base64url');
@@ -141,6 +140,8 @@ export class AuthController {
     if (user.mfaEnabled && grant.mfaVerifiedAt === null) {
       throw new UnauthorizedException('MFA verification is required for this session');
     }
+    // An access token is valid for TCE, so a client that only needs the identity never receives one.
+    if (client.identityOnly) return { user: { id: user.id, email: user.email, role: user.role } };
     return {
       accessToken: this.jwt.issue(user.id, user.role, grant.mfaVerifiedAt ?? undefined),
       tokenType: 'Bearer',
@@ -340,11 +341,24 @@ export class AuthController {
     return this.passkey.remove(this.authenticatedUserId(authorization), id);
   }
 
-  private oauthClient() {
-    return {
-      clientId: process.env.AUTH_OAUTH_CLIENT_ID ?? 'tce-dashboard',
-      redirectUri: process.env.AUTH_OAUTH_TCE_REDIRECT_URI ?? 'https://tce.mrcute.space/auth/callback',
-    };
+  /** Registered clients with their exact redirect URI. The first one is the primary client, TCE. */
+  private oauthClients() {
+    return [
+      {
+        clientId: process.env.AUTH_OAUTH_CLIENT_ID ?? 'tce-dashboard',
+        redirectUri: process.env.AUTH_OAUTH_TCE_REDIRECT_URI ?? 'https://tce.mrcute.space/auth/callback',
+        identityOnly: false,
+      },
+      {
+        clientId: 'doc-truyen',
+        redirectUri: process.env.AUTH_OAUTH_DOC_TRUYEN_REDIRECT_URI ?? 'https://doctruyen.mrcute.space/auth/callback',
+        identityOnly: true,
+      },
+    ];
+  }
+
+  private oauthClient(clientId: string, redirectUri: string) {
+    return this.oauthClients().find((c) => c.clientId === clientId && c.redirectUri === redirectUri);
   }
 
   private authenticatedUserId(authorization?: string) {
