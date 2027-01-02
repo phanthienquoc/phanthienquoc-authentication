@@ -49,8 +49,10 @@ function ErrorNote({ children }: { children: ReactNode }) {
   return <p role="alert" className="rounded-xl border border-down/30 bg-down/10 px-4 py-3 text-sm text-down">{children}</p>;
 }
 
-export function AuthScreen() {
-  const { locale, setLocale, t } = useLocale();
+export function AuthScreen({ appName, freshSignIn = false }: { appName?: string; freshSignIn?: boolean }) {
+  const { locale, setLocale, t: translate } = useLocale();
+  // Texts are written for TCE, the primary app. Another app shows its own name instead.
+  const t = (text: string) => appName ? translate(text).replace(/TCE( Dashboard)?/g, appName) : translate(text);
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -65,7 +67,9 @@ export function AuthScreen() {
   const isOAuthFlow = pathname === "/authorize";
   const { accessToken, user, loading, error, signIn, signUp, completeMfa, pendingMfaChallengeToken, cancelMfa, restoreSession, signOut, setError } = useAuthStore();
 
-  useEffect(() => { void restoreSession(); }, [restoreSession]);
+  useEffect(() => {
+    void (freshSignIn ? signOut().catch(() => undefined) : restoreSession());
+  }, [freshSignIn, signOut, restoreSession]);
 
   useEffect(() => {
     if (pathname !== "/authorize") return;
@@ -152,7 +156,7 @@ export function AuthScreen() {
     <main className="grid min-h-dvh place-items-center px-4 py-8">
       <div className="w-full max-w-sm">
         <header className="mb-4 flex items-center justify-between gap-3">
-          <p className="text-lg font-bold tracking-tight">TCE</p>
+          <p className="text-lg font-bold tracking-tight">{t("TCE")}</p>
           <div className="w-48">
             <Segmented label={t("Language")} value={locale} options={locales} onChange={setLocale} />
           </div>
